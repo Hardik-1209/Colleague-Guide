@@ -1,0 +1,15 @@
+.leaflet-container {
+  z-index: 1 !important;
+}
+
+.leaflet-pane,
+.leaflet-control,
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 10 !important;
+}
+
+/* Ensure map controls are still above the map but below dropdowns */
+.leaflet-control-container {
+  z-index: 20 !important;
+}

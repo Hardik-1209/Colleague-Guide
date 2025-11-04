@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { TourButton } from './ui/tour-button';
 import { Card, CardContent } from './ui/card';
-import { ChevronLeft, ChevronRight, Home, BookOpen, Users, TreePine } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Home, BookOpen, Users, TreePine, Map } from 'lucide-react';
+import MapComponent from './MapComponent';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 // Import 360 images
 import libraryImage from '@/assets/library-360.jpg';
 import entranceImage from '@/assets/entrance-360.jpg';
-import lectureHallImage from '@/assets/lecture-hall-360.jpg';
-import courtyardImage from '@/assets/courtyard-360.jpg';
+// Using images from public directory with absolute URLs
+// Make sure to use the full URL to avoid path resolution issues
+const lectureHallImage = window.location.origin + '/Class.jpg';
+const courtyardImage = window.location.origin + '/Ground.jpg';
 
 interface Location {
   id: string;
@@ -15,6 +19,7 @@ interface Location {
   description: string;
   image: string;
   icon: React.ReactNode;
+  coords: [number, number]; // [latitude, longitude]
 }
 
 const locations: Location[] = [
@@ -23,37 +28,45 @@ const locations: Location[] = [
     name: 'Main Entrance',
     description: 'Welcome to KPGU - your journey begins here',
     image: entranceImage,
-    icon: <Home className="w-5 h-5" />
+    icon: <Home className="w-5 h-5" />,
+    coords: [22.187908, 73.187683]
   },
   {
     id: 'library',
     name: 'Library',
     description: 'State-of-the-art learning resources and study spaces',
     image: libraryImage,
-    icon: <BookOpen className="w-5 h-5" />
+    icon: <BookOpen className="w-5 h-5" />,
+    coords: [22.188391, 73.187648]
   },
   {
     id: 'lecture-hall',
     name: 'Lecture Hall',
     description: 'Modern classrooms equipped with latest technology',
     image: lectureHallImage,
-    icon: <Users className="w-5 h-5" />
+    icon: <Users className="w-5 h-5" />,
+    coords: [22.188429, 73.187308]
   },
   {
     id: 'courtyard',
     name: 'Campus Courtyard',
     description: 'Beautiful outdoor spaces for relaxation and study',
     image: courtyardImage,
-    icon: <TreePine className="w-5 h-5" />
+    icon: <TreePine className="w-5 h-5" />,
+    coords: [22.187610, 73.186787]
   }
 ];
 
 export const VirtualTour = () => {
   const [currentLocationIndex, setCurrentLocationIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [fromId, setFromId] = useState<string>(locations[0].id);
+  const [toId, setToId] = useState<string>(locations[1].id);
   const aframeSceneRef = useRef<HTMLDivElement>(null);
 
   const currentLocation = locations[currentLocationIndex];
+  const fromLocation = locations.find(loc => loc.id === fromId) || null;
+  const toLocation = locations.find(loc => loc.id === toId) || null;
 
   useEffect(() => {
     // Load A-Frame dynamically
@@ -79,23 +92,71 @@ export const VirtualTour = () => {
   const initializeScene = () => {
     if (!aframeSceneRef.current) return;
 
-    aframeSceneRef.current.innerHTML = `
-      <a-scene embedded style="height: 100%; width: 100%;">
-        <a-sky id="panorama" src="${currentLocation.image}" rotation="0 -130 0"></a-sky>
-        <a-camera 
-          look-controls="enabledPointerLock: true" 
-          wasd-controls="enabled: false"
-          cursor="rayOrigin: mouse">
-        </a-camera>
-      </a-scene>
-    `;
+    // Log the image URL for debugging
+    console.log('Loading 360 image:', currentLocation.image);
+    
+    // Set different rotation values based on the location
+    let rotation = "0 -130 0";
+    if (currentLocation.id === 'lecture-hall' || currentLocation.id === 'courtyard') {
+      rotation = "0 0 0"; // Different rotation for public directory images
+    }
+
+    // Clear previous content
+    aframeSceneRef.current.innerHTML = '';
+    
+    // Create scene element
+    const scene = document.createElement('a-scene');
+    scene.setAttribute('embedded', '');
+    scene.setAttribute('style', 'height: 100%; width: 100%;');
+    
+    // Create assets container
+    const assets = document.createElement('a-assets');
+    
+    // Create panorama image
+    const img = document.createElement('img');
+    img.id = 'panorama-img';
+    img.setAttribute('src', currentLocation.image);
+    img.setAttribute('crossorigin', 'anonymous');
+    
+    // Add error and load event listeners
+    img.onerror = () => {
+      console.error('Failed to load 360 image:', currentLocation.image);
+    };
+    
+    img.onload = () => {
+      console.log('Successfully loaded 360 image:', currentLocation.image);
+    };
+    
+    // Create sky element
+    const sky = document.createElement('a-sky');
+    sky.id = 'panorama';
+    sky.setAttribute('src', '#panorama-img');
+    sky.setAttribute('rotation', rotation);
+    sky.setAttribute('color', '#FFFFFF');
+    
+    // Create camera
+    const camera = document.createElement('a-camera');
+    camera.setAttribute('position', '0 0 0');
+    camera.setAttribute('look-controls', 'reverseMouseDrag: false');
+    camera.setAttribute('wasd-controls', 'enabled: false');
+    camera.setAttribute('cursor', 'rayOrigin: mouse');
+    
+    // Assemble the scene
+    assets.appendChild(img);
+    scene.appendChild(assets);
+    scene.appendChild(sky);
+    scene.appendChild(camera);
+    
+    // Add to DOM
+    aframeSceneRef.current.appendChild(scene);
   };
 
   const updateScene = () => {
-    const panorama = document.getElementById('panorama');
-    if (panorama) {
-      panorama.setAttribute('src', currentLocation.image);
-    }
+    console.log('Updating scene with image:', currentLocation.image);
+    
+    // For location changes, it's more reliable to reinitialize the scene
+    // This ensures proper loading of new panorama images
+    initializeScene();
   };
 
   const goToLocation = (index: number) => {
@@ -229,9 +290,58 @@ export const VirtualTour = () => {
                     "Modern lecture halls equipped with advanced audio-visual technology, comfortable seating, and excellent acoustics. These spaces host everything from large introductory courses to special guest lectures and academic conferences."
                   }
                   {currentLocation.name === 'Campus Courtyard' && 
-                    "The heart of campus life, our beautiful courtyard provides a peaceful environment for studying outdoors, socializing with friends, and enjoying campus events. Surrounded by academic buildings and featuring sustainable landscaping."
+                    "The beautiful courtyard provides a peaceful outdoor space for students to relax, study, or socialize between classes. Surrounded by greenery and modern architecture, it's the heart of campus life."
                   }
                 </p>
+              </CardContent>
+            </Card>
+
+            {/* Campus Map and Routing */}
+            <Card className="mt-6 shadow-card">
+              <CardContent className="p-6">
+                <h3 className="text-lg font-semibold mb-3 text-university-blue">Campus Map & Directions</h3>
+                
+                {/* Routing Form */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" style={{ position: 'relative', zIndex: 50 }}>
+                  <div style={{ position: 'relative', zIndex: 50 }}>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">From</label>
+                    <Select value={fromId} onValueChange={setFromId}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select starting location" />
+                      </SelectTrigger>
+                      <SelectContent className="z-[999]">
+                        {locations.map(loc => (
+                          <SelectItem key={`from-${loc.id}`} value={loc.id}>
+                            {loc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div style={{ position: 'relative', zIndex: 50 }}>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">To</label>
+                    <Select value={toId} onValueChange={setToId}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select destination" />
+                      </SelectTrigger>
+                      <SelectContent className="z-[999]">
+                        {locations.map(loc => (
+                          <SelectItem key={`to-${loc.id}`} value={loc.id}>
+                            {loc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                
+                {/* Map Component */}
+                <MapComponent 
+                  locations={locations}
+                  currentLocation={currentLocation}
+                  fromLocation={fromLocation}
+                  toLocation={toLocation}
+                />
               </CardContent>
             </Card>
           </div>
